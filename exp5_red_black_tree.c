@@ -21,16 +21,24 @@ typedef struct RBTree {
 
 RBTree* createRBTree() {
     RBTree *tree = (RBTree*)malloc(sizeof(RBTree));
+    if (tree == NULL) {
+        return NULL;
+    }
+
     tree->NIL = (RBNode*)malloc(sizeof(RBNode));
+    if (tree->NIL == NULL) {
+        free(tree);
+        return NULL;
+    }
+
     tree->NIL->color = BLACK;
-    tree->NIL->left = NULL;
-    tree->NIL->right = NULL;
-    tree->NIL->parent = NULL;
+    tree->NIL->left = tree->NIL;
+    tree->NIL->right = tree->NIL;
+    tree->NIL->parent = tree->NIL;
     tree->root = tree->NIL;
     return tree;
 }
 
-/* Rotations */
 void leftRotate(RBTree *tree, RBNode *x) {
     RBNode *y = x->right;
     x->right = y->left;
@@ -67,7 +75,6 @@ void rightRotate(RBTree *tree, RBNode *x) {
     x->parent = y;
 }
 
-/* Insertion and Fixup */
 void insertFixup(RBTree *tree, RBNode *z) {
     while (z->parent->color == RED) {
         if (z->parent == z->parent->parent->left) {
@@ -109,6 +116,11 @@ void insertFixup(RBTree *tree, RBNode *z) {
 
 void insert(RBTree *tree, int key) {
     RBNode *z = (RBNode*)malloc(sizeof(RBNode));
+    if (z == NULL) {
+        printf("Unable to allocate memory for the new node.\n");
+        return;
+    }
+
     z->key = key;
     z->color = RED;
     z->left = tree->NIL;
@@ -142,7 +154,6 @@ void insert(RBTree *tree, int key) {
     insertFixup(tree, z);
 }
 
-/* Deletion Helpers and Fixup */
 void transplant(RBTree *tree, RBNode *u, RBNode *v) {
     if (u->parent == tree->NIL) {
         tree->root = v;
@@ -179,7 +190,9 @@ void deleteFixup(RBTree *tree, RBNode *x) {
                 w = x->parent->right;
             }
             if (w->left->color == BLACK && w->right->color == BLACK) {
-                w->color = RED;
+                if (w != tree->NIL) {
+                    w->color = RED;
+                }
                 x = x->parent;
             } else {
                 if (w->right->color == BLACK) {
@@ -203,7 +216,9 @@ void deleteFixup(RBTree *tree, RBNode *x) {
                 w = x->parent->left;
             }
             if (w->right->color == BLACK && w->left->color == BLACK) {
-                w->color = RED;
+                if (w != tree->NIL) {
+                    w->color = RED;
+                }
                 x = x->parent;
             } else {
                 if (w->left->color == BLACK) {
@@ -226,8 +241,11 @@ void deleteFixup(RBTree *tree, RBNode *x) {
 void deleteKey(RBTree *tree, int key) {
     RBNode *z = tree->root;
     while (z != tree->NIL && z->key != key) {
-        if (key < z->key) z = z->left;
-        else z = z->right;
+        if (key < z->key) {
+            z = z->left;
+        } else {
+            z = z->right;
+        }
     }
 
     if (z == tree->NIL) {
@@ -270,17 +288,18 @@ void deleteKey(RBTree *tree, int key) {
     printf("Key %d deleted successfully.\n", key);
 }
 
-/* Search */
 RBNode* search(RBTree *tree, int key) {
     RBNode *curr = tree->root;
     while (curr != tree->NIL && curr->key != key) {
-        if (key < curr->key) curr = curr->left;
-        else curr = curr->right;
+        if (key < curr->key) {
+            curr = curr->left;
+        } else {
+            curr = curr->right;
+        }
     }
     return curr;
 }
 
-/* Traversals */
 void inorderTraversal(RBTree *tree, RBNode *x) {
     if (x != tree->NIL) {
         inorderTraversal(tree, x->left);
@@ -297,13 +316,28 @@ void preorderTraversal(RBTree *tree, RBNode *x) {
     }
 }
 
+size_t countNodes(RBTree *tree, RBNode *node)
+{
+    if (node == tree->NIL) {
+        return 0;
+    }
+    return 1 + countNodes(tree, node->left) + countNodes(tree, node->right);
+}
+
 void levelOrderTraversal(RBTree *tree) {
     if (tree->root == tree->NIL) {
         printf("Tree is empty.\n");
         return;
     }
-    RBNode **queue = (RBNode**)malloc(1000 * sizeof(RBNode*));
-    int front = 0, rear = 0;
+
+    size_t nodeCount = countNodes(tree, tree->root);
+    RBNode **queue = (RBNode**)malloc(nodeCount * sizeof(RBNode*));
+    if (queue == NULL) {
+        printf("Unable to allocate memory for level-order traversal.\n");
+        return;
+    }
+    size_t front = 0;
+    size_t rear = 0;
     queue[rear++] = tree->root;
 
     while (front < rear) {
@@ -315,24 +349,38 @@ void levelOrderTraversal(RBTree *tree) {
     free(queue);
 }
 
-/* Red-Black Tree Property Verification */
-int checkBlackHeight(RBTree *tree, RBNode *node) {
+int checkBlackHeight(RBTree *tree, RBNode *node, RBNode *expectedParent,
+	int *previousKey, bool *hasPreviousKey)
+{
     if (node == tree->NIL) {
         return 1;
     }
 
-    /* Property 4: Red node cannot have red children */
-    if (node->color == RED) {
-        if (node->left->color == RED || node->right->color == RED) {
-            return -1;
-        }
+    if (node->left == NULL || node->right == NULL ||
+        node->parent != expectedParent) {
+        return -1;
     }
 
-    int leftBlackHeight = checkBlackHeight(tree, node->left);
-    int rightBlackHeight = checkBlackHeight(tree, node->right);
+    int leftBlackHeight = checkBlackHeight(tree, node->left, node,
+        previousKey, hasPreviousKey);
+    if (leftBlackHeight == -1) {
+        return -1;
+    }
 
-    /* Property 5: Equal black height on all paths */
+    if (*hasPreviousKey && node->key <= *previousKey) {
+        return -1;
+    }
+    *previousKey = node->key;
+    *hasPreviousKey = true;
+
+    int rightBlackHeight = checkBlackHeight(tree, node->right, node,
+        previousKey, hasPreviousKey);
+
     if (leftBlackHeight == -1 || rightBlackHeight == -1 || leftBlackHeight != rightBlackHeight) {
+        return -1;
+    }
+    if (node->color == RED &&
+        (node->left->color == RED || node->right->color == RED)) {
         return -1;
     }
 
@@ -340,25 +388,101 @@ int checkBlackHeight(RBTree *tree, RBNode *node) {
 }
 
 bool verifyRBProperties(RBTree *tree) {
+    if (tree == NULL || tree->NIL == NULL ||
+        tree->NIL->color != BLACK ||
+        tree->NIL->left != tree->NIL ||
+        tree->NIL->right != tree->NIL) {
+        return false;
+    }
     if (tree->root == tree->NIL) {
         return true;
     }
-    /* Property 2: Root must be black */
-    if (tree->root->color != BLACK) {
+    if (tree->root->color != BLACK || tree->root->parent != tree->NIL) {
         return false;
     }
-    /* Property 3: NIL leaf sentinel is black */
-    if (tree->NIL->color != BLACK) {
-        return false;
-    }
-    return checkBlackHeight(tree, tree->root) != -1;
+
+    int previousKey = 0;
+    bool hasPreviousKey = false;
+    return checkBlackHeight(tree, tree->root, tree->NIL,
+        &previousKey, &hasPreviousKey) != -1;
 }
 
-int main() {
+void clearSubtree(RBTree *tree, RBNode *node)
+{
+    if (node == tree->NIL) {
+        return;
+    }
+    clearSubtree(tree, node->left);
+    clearSubtree(tree, node->right);
+    free(node);
+}
+
+void clearTree(RBTree *tree)
+{
+    clearSubtree(tree, tree->root);
+    tree->root = tree->NIL;
+    tree->NIL->parent = tree->NIL;
+}
+
+void destroyTree(RBTree *tree)
+{
+    if (tree != NULL) {
+        clearTree(tree);
+        free(tree->NIL);
+        free(tree);
+    }
+}
+
+void displayValidation(RBTree *tree)
+{
+    printf("RBT Properties Valid: %s\n",
+        verifyRBProperties(tree) ? "YES" : "NO");
+}
+
+void rotateAtKey(RBTree *tree, int key, bool rotateLeft)
+{
+	RBNode *pivot = search(tree, key);
+
+	if (pivot == tree->NIL) {
+		printf("Key %d not found in the tree.\n", key);
+		return;
+	}
+	if ((rotateLeft && pivot->right == tree->NIL) ||
+		(!rotateLeft && pivot->left == tree->NIL)) {
+		printf("Cannot perform that rotation: the pivot has no required child.\n");
+		return;
+	}
+
+	if (rotateLeft) {
+		leftRotate(tree, pivot);
+		printf("Performed left rotation at key %d.\n", key);
+	} else {
+		rightRotate(tree, pivot);
+		printf("Performed right rotation at key %d.\n", key);
+	}
+	displayValidation(tree);
+}
+
+int readInt(const char *prompt, int *value)
+{
+	printf("%s", prompt);
+	if (scanf("%d", value) != 1) {
+		printf("Invalid or incomplete input.\n");
+		return 0;
+	}
+	return 1;
+}
+
+int main(void) {
     RBTree *tree = createRBTree();
     int choice, key, n;
 
-    while (1) {
+    if (tree == NULL) {
+        printf("Unable to create the Red-Black Tree.\n");
+        return 1;
+    }
+
+    for (;;) {
         printf("\n=== Red-Black Tree Menu ===\n");
         printf("1. Insert a set of keys\n");
         printf("2. Delete a key\n");
@@ -366,41 +490,60 @@ int main() {
         printf("4. Display Inorder, Preorder, and Level-Order traversals\n");
         printf("5. Display Minimum and Maximum keys\n");
         printf("6. Verify Red-Black Tree properties\n");
-        printf("7. Exit\n");
-        printf("Enter choice: ");
-        scanf("%d", &choice);
+        printf("7. Create an empty tree\n");
+        printf("8. Manual left rotation at a key (may affect RBT properties)\n");
+        printf("9. Manual right rotation at a key (may affect RBT properties)\n");
+        printf("10. Exit\n");
+        if (!readInt("Enter choice: ", &choice)) {
+            break;
+        }
 
         switch (choice) {
             case 1:
-                printf("Enter number of keys to insert: ");
-                scanf("%d", &n);
+                if (!readInt("Enter number of keys to insert: ", &n)) {
+                    destroyTree(tree);
+                    return 1;
+                }
+                if (n < 0) {
+                    printf("The number of keys cannot be negative.\n");
+                    break;
+                }
                 printf("Enter %d keys: ", n);
                 for (int i = 0; i < n; i++) {
-                    scanf("%d", &key);
+                    if (scanf("%d", &key) != 1) {
+                        printf("Invalid or incomplete key input.\n");
+                        destroyTree(tree);
+                        return 1;
+                    }
                     insert(tree, key);
+                    printf("After inserting %d: ", key);
+                    displayValidation(tree);
                 }
-                printf("Insertion complete. RBT Properties Valid: %s\n",
-                       verifyRBProperties(tree) ? "YES" : "NO");
                 break;
 
             case 2:
-                printf("Enter key to delete: ");
-                scanf("%d", &key);
+                if (!readInt("Enter key to delete: ", &key)) {
+                    destroyTree(tree);
+                    return 1;
+                }
                 deleteKey(tree, key);
-                printf("RBT Properties Valid: %s\n",
-                       verifyRBProperties(tree) ? "YES" : "NO");
+                displayValidation(tree);
                 break;
 
-            case 3:
-                printf("Enter key to search: ");
-                scanf("%d", &key);
-                RBNode *res = search(tree, key);
+            case 3: {
+                RBNode *res;
+                if (!readInt("Enter key to search: ", &key)) {
+                    destroyTree(tree);
+                    return 1;
+                }
+                res = search(tree, key);
                 if (res != tree->NIL) {
                     printf("Key %d FOUND (Color: %s).\n", key, (res->color == RED) ? "RED" : "BLACK");
                 } else {
                     printf("Key %d NOT FOUND.\n", key);
                 }
                 break;
+            }
 
             case 4:
                 if (tree->root == tree->NIL) {
@@ -426,19 +569,41 @@ int main() {
                 break;
 
             case 6:
-                if (verifyRBProperties(tree)) {
-                    printf("All Red-Black Tree properties are VALID.\n");
-                } else {
-                    printf("VIOLATION detected in Red-Black Tree properties!\n");
-                }
+                displayValidation(tree);
                 break;
 
             case 7:
+                clearTree(tree);
+                printf("Created an empty Red-Black Tree.\n");
+                displayValidation(tree);
+                break;
+
+            case 8:
+                if (!readInt("Enter pivot key for left rotation: ", &key)) {
+                    destroyTree(tree);
+                    return 1;
+                }
+                rotateAtKey(tree, key, true);
+                break;
+
+            case 9:
+                if (!readInt("Enter pivot key for right rotation: ", &key)) {
+                    destroyTree(tree);
+                    return 1;
+                }
+                rotateAtKey(tree, key, false);
+                break;
+
+            case 10:
                 printf("Exiting...\n");
+                destroyTree(tree);
                 return 0;
 
             default:
                 printf("Invalid choice. Try again.\n");
         }
     }
+
+    destroyTree(tree);
+    return 1;
 }
