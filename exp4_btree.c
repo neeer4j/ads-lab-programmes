@@ -34,7 +34,6 @@ BTree* createBTree(int t) {
     return tree;
 }
 
-/* Search Operation */
 BTreeNode* search(BTreeNode *x, int k) {
     int i = 0;
     while (i < x->n && k > x->keys[i]) {
@@ -49,11 +48,11 @@ BTreeNode* search(BTreeNode *x, int k) {
     return search(x->children[i], k);
 }
 
-/* Node Splitting During Insertion */
 void splitChild(BTreeNode *x, int i) {
     int t = x->t;
     BTreeNode *y = x->children[i];
     BTreeNode *z = createNode(t, y->leaf);
+    printf("Splitting full child; promoting key %d to its parent.\n", y->keys[t - 1]);
     z->n = t - 1;
 
     for (int j = 0; j < t - 1; j++) {
@@ -118,7 +117,6 @@ void insert(BTree *tree, int k) {
     }
 }
 
-/* Deletion Helpers */
 int findKey(BTreeNode *x, int k) {
     int idx = 0;
     while (idx < x->n && x->keys[idx] < k) {
@@ -147,6 +145,9 @@ void borrowFromPrev(BTreeNode *x, int idx) {
     BTreeNode *child = x->children[idx];
     BTreeNode *sibling = x->children[idx - 1];
 
+    printf("Borrowing from left sibling: moving parent key %d down and key %d up.\n",
+           x->keys[idx - 1], sibling->keys[sibling->n - 1]);
+
     for (int i = child->n - 1; i >= 0; --i) {
         child->keys[i + 1] = child->keys[i];
     }
@@ -172,6 +173,9 @@ void borrowFromPrev(BTreeNode *x, int idx) {
 void borrowFromNext(BTreeNode *x, int idx) {
     BTreeNode *child = x->children[idx];
     BTreeNode *sibling = x->children[idx + 1];
+
+    printf("Borrowing from right sibling: moving parent key %d down and key %d up.\n",
+           x->keys[idx], sibling->keys[0]);
 
     child->keys[child->n] = x->keys[idx];
 
@@ -199,6 +203,9 @@ void merge(BTreeNode *x, int idx) {
     int t = x->t;
     BTreeNode *child = x->children[idx];
     BTreeNode *sibling = x->children[idx + 1];
+
+    printf("Merging sibling nodes at child positions %d and %d using parent key %d.\n",
+           idx, idx + 1, x->keys[idx]);
 
     child->keys[t - 1] = x->keys[idx];
 
@@ -307,9 +314,11 @@ void deleteKey(BTree *tree, int k) {
     }
 }
 
-/* Traversals & Properties */
 void inorderTraversal(BTreeNode *x) {
-    if (x == NULL) return;
+    if (x == NULL) {
+        return;
+    }
+
     int i;
     for (i = 0; i < x->n; i++) {
         if (!x->leaf) {
@@ -369,7 +378,10 @@ int findMax(BTreeNode *root) {
 }
 
 int getHeight(BTreeNode *root) {
-    if (!root || root->n == 0) return -1;
+    if (!root || root->n == 0) {
+        return -1;
+    }
+
     int height = 0;
     BTreeNode *curr = root;
     while (!curr->leaf) {
@@ -380,7 +392,10 @@ int getHeight(BTreeNode *root) {
 }
 
 int countNodes(BTreeNode *root) {
-    if (!root || root->n == 0) return 0;
+    if (!root || root->n == 0) {
+        return 0;
+    }
+
     int count = 1;
     if (!root->leaf) {
         for (int i = 0; i <= root->n; i++) {
@@ -390,8 +405,25 @@ int countNodes(BTreeNode *root) {
     return count;
 }
 
+void freeTreeNodes(BTreeNode *node) {
+    if (node == NULL) {
+        return;
+    }
+
+    if (!node->leaf) {
+        for (int i = 0; i <= node->n; i++) {
+            freeTreeNodes(node->children[i]);
+        }
+    }
+
+    free(node->keys);
+    free(node->children);
+    free(node);
+}
+
 int main() {
     int t, choice, key, n;
+    char confirm;
     printf("Enter minimum degree (t >= 2) of B-Tree: ");
     scanf("%d", &t);
     if (t < 2) {
@@ -400,23 +432,48 @@ int main() {
     }
 
     BTree *tree = createBTree(t);
+    printf("An empty B-Tree has been created.\n");
 
     while (1) {
         printf("\n=== B-Tree Menu (Minimum Degree t = %d) ===\n", t);
-        printf("1. Insert a set of keys\n");
-        printf("2. Delete a key\n");
-        printf("3. Search for a key\n");
-        printf("4. Display Inorder and Level-Order traversals\n");
-        printf("5. Display Minimum and Maximum keys\n");
-        printf("6. Display Height and Total Number of Nodes\n");
-        printf("7. Exit\n");
+        printf("1. Create an empty B-Tree\n");
+        printf("2. Insert a set of keys\n");
+        printf("3. Display the B-Tree (Inorder and Level-Order)\n");
+        printf("4. Search for a key\n");
+        printf("5. Insert one key (split full nodes as needed)\n");
+        printf("6. Delete a key\n");
+        printf("7. Delete a key (borrow from a sibling when possible)\n");
+        printf("8. Delete a key (merge siblings when borrowing is not possible)\n");
+        printf("9. Find Minimum and Maximum keys\n");
+        printf("10. Display Height and Total Number of Nodes\n");
+        printf("11. Exit\n");
         printf("Enter choice: ");
         scanf("%d", &choice);
 
         switch (choice) {
             case 1:
+                if (tree->root->n == 0) {
+                    printf("B-Tree is already empty.\n");
+                } else {
+                    printf("Creating an empty B-Tree will delete all keys. Continue? (y/n): ");
+                    scanf(" %c", &confirm);
+                    if (confirm == 'y' || confirm == 'Y') {
+                        freeTreeNodes(tree->root);
+                        tree->root = createNode(t, true);
+                        printf("An empty B-Tree has been created.\n");
+                    } else {
+                        printf("B-Tree was not changed.\n");
+                    }
+                }
+                break;
+
+            case 2:
                 printf("Enter number of keys to insert: ");
                 scanf("%d", &n);
+                if (n < 0) {
+                    printf("Number of keys cannot be negative.\n");
+                    break;
+                }
                 printf("Enter %d keys: ", n);
                 for (int i = 0; i < n; i++) {
                     scanf("%d", &key);
@@ -425,23 +482,7 @@ int main() {
                 printf("Keys inserted successfully.\n");
                 break;
 
-            case 2:
-                printf("Enter key to delete: ");
-                scanf("%d", &key);
-                deleteKey(tree, key);
-                break;
-
             case 3:
-                printf("Enter key to search: ");
-                scanf("%d", &key);
-                if (tree->root->n > 0 && search(tree->root, key) != NULL) {
-                    printf("Key %d FOUND in the B-Tree.\n", key);
-                } else {
-                    printf("Key %d NOT FOUND in the B-Tree.\n", key);
-                }
-                break;
-
-            case 4:
                 if (tree->root->n == 0) {
                     printf("B-Tree is empty.\n");
                 } else {
@@ -452,7 +493,44 @@ int main() {
                 }
                 break;
 
+            case 4:
+                printf("Enter key to search: ");
+                scanf("%d", &key);
+                if (tree->root->n > 0 && search(tree->root, key) != NULL) {
+                    printf("Key %d FOUND in the B-Tree.\n", key);
+                } else {
+                    printf("Key %d NOT FOUND in the B-Tree.\n", key);
+                }
+                break;
+
             case 5:
+                printf("Enter key to insert: ");
+                scanf("%d", &key);
+                insert(tree, key);
+                printf("Key inserted successfully.\n");
+                break;
+
+            case 6:
+                printf("Enter key to delete: ");
+                scanf("%d", &key);
+                deleteKey(tree, key);
+                break;
+
+            case 7:
+                printf("Deletion borrows from a sibling if required and possible.\n");
+                printf("Enter key to delete: ");
+                scanf("%d", &key);
+                deleteKey(tree, key);
+                break;
+
+            case 8:
+                printf("Deletion merges siblings if required and neither can lend a key.\n");
+                printf("Enter key to delete: ");
+                scanf("%d", &key);
+                deleteKey(tree, key);
+                break;
+
+            case 9:
                 if (tree->root->n == 0) {
                     printf("B-Tree is empty.\n");
                 } else {
@@ -461,7 +539,7 @@ int main() {
                 }
                 break;
 
-            case 6:
+            case 10:
                 if (tree->root->n == 0) {
                     printf("B-Tree is empty (Height: -1, Total Nodes: 0).\n");
                 } else {
@@ -470,8 +548,10 @@ int main() {
                 }
                 break;
 
-            case 7:
+            case 11:
                 printf("Exiting...\n");
+                freeTreeNodes(tree->root);
+                free(tree);
                 return 0;
 
             default:
