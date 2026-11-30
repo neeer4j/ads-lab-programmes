@@ -31,7 +31,6 @@ typedef struct Graph {
     Edge **adjLists;
 } Graph;
 
-/* Graph Creation */
 Graph* createGraph(int vertices) {
     Graph *graph = (Graph*)malloc(sizeof(Graph));
     graph->numVertices = vertices;
@@ -50,7 +49,6 @@ void addEdge(Graph *graph, int src, int dest, int weight) {
     graph->adjLists[src] = newEdge;
 }
 
-/* Fibonacci Heap Operations */
 FibHeap* createFibHeap() {
     FibHeap *heap = (FibHeap*)malloc(sizeof(FibHeap));
     heap->min = NULL;
